@@ -1,0 +1,35 @@
+@startuml
+title Compare and Synchronize Flow
+
+start
+:Read left and right files;
+:Split files into line buffers;
+:Build diff rows with SequenceMatcher;
+:Render two-panel list;
+
+repeat
+  :Wait for user input;
+  if (Navigation key?) then (yes)
+    :Move focus or jump to difference;
+  elseif (Switch panel?) then (yes)
+    :Toggle active panel;
+  elseif (Synchronize line?) then (yes)
+    :Identify source and target side;
+    if (Target has line?) then (yes)
+      :Replace target line;
+    elseif (Source has line?) then (yes)
+      :Insert source line into target;
+    else (source is empty)
+      :Delete target line;
+    endif
+    :Mark target buffer dirty;
+    :Push undo snapshot;
+    :Rebuild diff rows;
+  elseif (Toggle markers?) then (yes)
+    :Show or hide missing-fragment markers;
+    :Invalidate list widgets;
+  endif
+repeat while (Application running?)
+
+stop
+@enduml

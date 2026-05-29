@@ -1,0 +1,81 @@
+# Example color configuration for winmerge_py.py.
+# Color names are urwid terminal colors, for example:
+# black, dark red, dark green, brown, dark blue, dark magenta,
+# dark cyan, light gray, dark gray, light red, light green,
+# yellow, light blue, light magenta, light cyan, white, default.
+
+directory:
+  recursive: true
+  exclude:
+    - .git
+    - __pycache__
+    - "*.pyc"
+
+colors:
+  # Whole changed lines in the main two-panel view.
+  # Applies to both inserted/deleted lines and replaced lines.
+  changed_line:
+    foreground: white
+    background: dark gray
+
+  # Changed fragments inside a line in the main view and in the line editor.
+  changed_chars:
+    foreground: dark red
+    background: yellow
+    mono: bold
+
+  # Source/reference lines in the line editor dialog.
+  editor_source_line:
+    foreground: white
+    background: dark blue
+
+  # Labels above source/reference lines in the line editor dialog.
+  editor_label:
+    foreground: light gray
+    background: dark blue
+
+  # Git directory comparison marker colors.
+  git_modified:
+    foreground: yellow
+    background: default
+    mono: bold
+  git_left_only:
+    foreground: light cyan
+    background: default
+    mono: bold
+  git_right_only:
+    foreground: light red
+    background: default
+    mono: bold
+  git_base_new:
+    foreground: light green
+    background: default
+    mono: bold
+  git_base_existing:
+    foreground: light blue
+    background: default
+    mono: bold
+  git_base_unknown:
+    foreground: light gray
+    background: default
+
+  # Tree directory comparison panel borders.
+  tree_border:
+    foreground: dark gray
+    background: black
+  tree_border_active:
+    foreground: white
+    background: black
+    mono: bold
+  tree_border_title:
+    foreground: white
+    background: black
+    mono: bold
+
+  # You may also override exact internal palette names:
+  # replace:
+  #   foreground: black
+  #   background: yellow
+  # inline_change:
+  #   foreground: white
+  #   background: dark red

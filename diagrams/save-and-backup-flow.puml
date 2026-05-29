@@ -1,0 +1,35 @@
+@startuml
+title Save and Backup Flow
+
+start
+:User requests save;
+if (Save active panel?) then (yes)
+  :Show confirmation dialog;
+  if (Confirmed?) then (yes)
+    :Select active buffer;
+  else (no)
+    :Cancel save;
+    stop
+  endif
+else (save all changed)
+  :Select every dirty writable buffer;
+endif
+
+while (Selected buffer remains?) is (yes)
+  if (Target file exists?) then (yes)
+    :Build timestamp backup path;
+    if (Backup path exists?) then (yes)
+      :Append numeric suffix;
+    endif
+    :Copy current file to backup;
+  else (no)
+    :No backup is needed for a new file;
+  endif
+  :Write buffer lines to file;
+  :Clear dirty flag;
+endwhile (no)
+
+:Clear undo history;
+:Refresh header and status;
+stop
+@enduml

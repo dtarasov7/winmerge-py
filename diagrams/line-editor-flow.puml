@@ -1,0 +1,51 @@
+@startuml
+title Line Editor Flow
+
+start
+:User presses e or F4;
+:Capture current diff row;
+if (Active side is read-only?) then (yes)
+  :Show status message;
+  stop
+endif
+if (Active side has a line?) then (yes)
+  :Create LineEditState;
+  :Show modal editor;
+else (no)
+  :Show status message;
+  stop
+endif
+
+repeat
+  :Handle editor key;
+  if (Text editing key?) then (yes)
+    :Update editable text and cursor;
+    :Recalculate diff against other panel line;
+    :Repaint editor;
+  elseif (F7?) then (yes)
+    if (Other side is writable and has a line?) then (yes)
+      :Close editor without applying;
+      :Switch active panel;
+      :Open editor for other panel line;
+    else (no)
+      :Show status message;
+      :Keep current editor open;
+    endif
+  elseif (Enter?) then (yes)
+    if (Edited line changed?) then (yes)
+      :Push undo snapshot;
+      :Write edited line to active buffer;
+      :Mark buffer dirty;
+      :Rebuild diff rows;
+    else (no)
+      :Close editor and show no-change status;
+    endif
+    stop
+  elseif (Esc?) then (yes)
+    :Close editor without applying;
+    stop
+  endif
+repeat while (Editor is open?)
+
+stop
+@enduml

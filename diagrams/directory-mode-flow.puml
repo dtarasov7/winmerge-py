@@ -1,0 +1,49 @@
+@startuml
+title Directory List and Tree Mode Flow
+
+start
+:Build directory/Git comparison rows;
+if (Current view is tree?) then (yes)
+  :Build full rows or different-only rows\naccording to the F filter;
+  :Render two framed panels;
+  :Show file/difference statistics\nin the left bottom border;
+  :Show cursor position\nin the right bottom border;
+  :Show operation/error message\nunder the panels;
+else (list)
+  :Render changed-path list;
+  :Show operation/error message\nin the status line;
+endif
+
+repeat
+  :Wait for user input;
+  if (W?) then (yes)
+    :Switch list <-> tree;
+    :Keep focused path where possible;
+  elseif (F in tree?) then (yes)
+    :Switch all paths <-> different paths;
+    :Keep focused path where possible;
+  elseif (Navigation key?) then (yes)
+    :Move focus within valid rows;
+  elseif (Enter or F4?) then (yes)
+    if (Directory row?) then (yes)
+      :Expand or collapse directory;
+    else (file row)
+      :Open two-panel file comparison;
+    endif
+  elseif (Copy or restore key?) then (yes)
+    if (Operation is allowed?) then (yes)
+      :Copy or restore selected file;
+      :Create backup when overwriting;
+      :Write operation message;
+      :Append event to winmerge-py.log;
+      :Rebuild comparison rows;
+      :Keep active side and focused path;
+    else (no)
+      :Write error message;
+      :Append error to winmerge-py.log;
+    endif
+  endif
+repeat while (Directory mode is open?)
+
+stop
+@enduml

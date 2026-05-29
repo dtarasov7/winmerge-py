@@ -1,0 +1,62 @@
+@startuml
+title Архитектура компонентов winmerge-py
+
+skinparam componentStyle rectangle
+
+actor "Пользователь" as User
+
+component "Терминал" as Terminal
+component "urwid MainLoop" as MainLoop
+component "MergeApp" as MergeApp
+component "Движок сравнения\n(difflib.SequenceMatcher)" as DiffEngine
+component "Двухпанельный список\n(DiffLineWidget)" as ListView
+component "Диалог редактирования строки" as LineEditor
+component "Список каталогов\n(GitDirectoryCompareApp)" as DirectoryList
+component "Дерево каталогов\n(DirectoryTreeCompareApp)" as DirectoryTree
+component "Чтение Git ref/веток" as GitReader
+component "Сервис сохранения и backup" as SaveService
+component "YAML-конфиг цветов" as Config
+component "Лог операций\n(winmerge-py.log)" as OperationLog
+
+database "Левый буфер" as LeftBuffer
+database "Правый буфер" as RightBuffer
+database "Строки каталогов" as DirectoryRows
+file "Левый файл" as LeftFile
+file "Правый файл" as RightFile
+folder "Backup-файлы" as Backups
+
+User --> Terminal
+Terminal --> MainLoop
+MainLoop --> MergeApp
+MergeApp --> DiffEngine
+MergeApp --> ListView
+MergeApp --> LineEditor
+MergeApp --> SaveService
+MergeApp --> Config
+MainLoop --> DirectoryList
+MainLoop --> DirectoryTree
+DirectoryList --> DirectoryRows
+DirectoryTree --> DirectoryRows
+DirectoryList --> MergeApp : открыть пару файлов
+DirectoryTree --> MergeApp : открыть пару файлов
+DirectoryList --> GitReader
+DirectoryTree --> GitReader
+DirectoryList --> SaveService : копирование / восстановление
+DirectoryTree --> SaveService : копирование / восстановление
+DirectoryList --> OperationLog
+DirectoryTree --> OperationLog
+
+LeftFile --> LeftBuffer
+RightFile --> RightBuffer
+LeftBuffer --> DiffEngine
+RightBuffer --> DiffEngine
+DiffEngine --> ListView
+
+LineEditor --> LeftBuffer
+LineEditor --> RightBuffer
+SaveService --> LeftFile
+SaveService --> RightFile
+SaveService --> Backups
+Config --> MainLoop
+
+@enduml

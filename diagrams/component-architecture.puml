@@ -1,0 +1,62 @@
+@startuml
+title winmerge-py Component Architecture
+
+skinparam componentStyle rectangle
+
+actor User
+
+component "Terminal" as Terminal
+component "urwid MainLoop" as MainLoop
+component "MergeApp" as MergeApp
+component "Diff Engine\n(difflib.SequenceMatcher)" as DiffEngine
+component "Two-Panel List\n(DiffLineWidget)" as ListView
+component "Line Editor Dialog" as LineEditor
+component "Directory List UI\n(GitDirectoryCompareApp)" as DirectoryList
+component "Directory Tree UI\n(DirectoryTreeCompareApp)" as DirectoryTree
+component "Git Ref/Branch Reader" as GitReader
+component "Save and Backup Service" as SaveService
+component "YAML Color Config" as Config
+component "Operation Log\n(winmerge-py.log)" as OperationLog
+
+database "Left Buffer" as LeftBuffer
+database "Right Buffer" as RightBuffer
+database "Directory Rows" as DirectoryRows
+file "Left File" as LeftFile
+file "Right File" as RightFile
+folder "Backup Files" as Backups
+
+User --> Terminal
+Terminal --> MainLoop
+MainLoop --> MergeApp
+MergeApp --> DiffEngine
+MergeApp --> ListView
+MergeApp --> LineEditor
+MergeApp --> SaveService
+MergeApp --> Config
+MainLoop --> DirectoryList
+MainLoop --> DirectoryTree
+DirectoryList --> DirectoryRows
+DirectoryTree --> DirectoryRows
+DirectoryList --> MergeApp : open file pair
+DirectoryTree --> MergeApp : open file pair
+DirectoryList --> GitReader
+DirectoryTree --> GitReader
+DirectoryList --> SaveService : copy / restore
+DirectoryTree --> SaveService : copy / restore
+DirectoryList --> OperationLog
+DirectoryTree --> OperationLog
+
+LeftFile --> LeftBuffer
+RightFile --> RightBuffer
+LeftBuffer --> DiffEngine
+RightBuffer --> DiffEngine
+DiffEngine --> ListView
+
+LineEditor --> LeftBuffer
+LineEditor --> RightBuffer
+SaveService --> LeftFile
+SaveService --> RightFile
+SaveService --> Backups
+Config --> MainLoop
+
+@enduml
