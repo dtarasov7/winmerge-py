@@ -1,4 +1,4 @@
-# Example color configuration for winmerge_py.py.
+# Example configuration for winmerge_py.py.
 # Color names are urwid terminal colors, for example:
 # black, dark red, dark green, brown, dark blue, dark magenta,
 # dark cyan, light gray, dark gray, light red, light green,
@@ -58,6 +58,20 @@ colors:
   git_base_unknown:
     foreground: light gray
     background: default
+
+  # File comparison panel borders. The inactive border is hidden by drawing
+  # it in the background color.
+  file_border:
+    foreground: black
+    background: black
+  file_border_active:
+    foreground: white
+    background: black
+    mono: bold
+  file_border_title:
+    foreground: white
+    background: black
+    mono: bold
 
   # Tree directory comparison panel borders.
   tree_border:

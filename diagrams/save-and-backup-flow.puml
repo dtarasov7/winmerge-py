@@ -2,8 +2,23 @@
 title Save and Backup Flow
 
 start
-:User requests save;
-if (Save active panel?) then (yes)
+:User presses F2/F5/S\nor opens the dirty-buffer quit dialog;
+if (Quit dialog?) then (yes)
+  if (Cancel quit?) then (yes)
+    :Return to comparison;
+    stop
+  elseif (Quit without saving?) then (yes)
+    :Exit application;
+    stop
+  else (save left/right/both)
+    :Select requested dirty writable buffers;
+    :Remember to exit after successful writes;
+  endif
+elseif (F2 active panel?) then (yes)
+  if (Active panel is read-only?) then (yes)
+    :Show read-only status;
+    stop
+  endif
   :Show confirmation dialog;
   if (Confirmed?) then (yes)
     :Select active buffer;
@@ -11,8 +26,13 @@ if (Save active panel?) then (yes)
     :Cancel save;
     stop
   endif
-else (save all changed)
+else (F5/S save all)
   :Select every dirty writable buffer;
+endif
+
+if (No buffer selected?) then (yes)
+  :Show no-changes status;
+  stop
 endif
 
 while (Selected buffer remains?) is (yes)
@@ -25,11 +45,23 @@ while (Selected buffer remains?) is (yes)
   else (no)
     :No backup is needed for a new file;
   endif
-  :Write buffer lines to file;
-  :Clear dirty flag;
+  if (Write buffer lines succeeds?) then (yes)
+    :Clear dirty flag;
+  else (no)
+    :Keep failed buffer dirty;
+    if (Any earlier buffer was written?) then (yes)
+      :Clear undo history;
+    endif
+    :Show error and cancel pending exit;
+    stop
+  endif
 endwhile (no)
 
 :Clear undo history;
-:Refresh header and status;
+if (Exit was requested?) then (yes)
+  :Exit application;
+else (no)
+  :Refresh panel titles and status;
+endif
 stop
 @enduml

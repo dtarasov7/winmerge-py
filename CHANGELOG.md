@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 This project uses semantic versioning.
 
+## [1.8.0] - 2026-07-24
+
+### Added
+
+- The quit dialog can save both changed panels before exiting.
+- The active panel can delete its current line with `Delete` or insert an empty line before it with `Insert`.
+
+### Changed
+
+- The main file comparison shows two centered-title frames: the active panel frame is visible while the inactive one is drawn in the background color.
+- After synchronizing a row, the cursor automatically moves to the next difference.
+- Documentation and PlantUML diagrams now match the current code.
+- Version badge now points to 1.8.0.
+
+### Fixed
+
+- The main comparison cursor now moves within the visible viewport before scrolling begins at its edge.
+
 ## [1.7.5] - 2026-05-22
 
 ### Changed

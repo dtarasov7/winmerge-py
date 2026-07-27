@@ -5,7 +5,7 @@ start
 :Read left and right files;
 :Split files into line buffers;
 :Build diff rows with SequenceMatcher;
-:Render two-panel list;
+:Render framed two-panel diff;
 
 repeat
   :Wait for user input;
@@ -15,16 +15,40 @@ repeat
     :Toggle active panel;
   elseif (Synchronize line?) then (yes)
     :Identify source and target side;
-    if (Target has line?) then (yes)
-      :Replace target line;
-    elseif (Source has line?) then (yes)
-      :Insert source line into target;
-    else (source is empty)
-      :Delete target line;
+    if (Target is read-only or rows are equal?) then (yes)
+      :Show status without changing buffers;
+    else (no)
+      :Push undo snapshot;
+      if (Source has line?) then (yes)
+        if (Target has line?) then (yes)
+          :Replace target line;
+        else (no)
+          :Insert source line into target;
+        endif
+      else (source is empty)
+        :Delete target line;
+      endif
+      :Mark target buffer dirty;
+      :Rebuild diff rows;
+      :Focus next remaining difference;
     endif
-    :Mark target buffer dirty;
-    :Push undo snapshot;
-    :Rebuild diff rows;
+  elseif (Insert or Delete?) then (yes)
+    if (Active panel is read-only?) then (yes)
+      :Show status without changing buffers;
+    elseif (Delete on a missing line?) then (yes)
+      :Show status without changing buffers;
+    else (no)
+      :Push undo snapshot;
+      if (Insert?) then (yes)
+        :Insert empty line before focus\nusing a nearby line ending;
+      else (Delete)
+        :Delete focused active-panel line;
+      endif
+      :Mark active buffer dirty;
+      :Rebuild diff rows;
+    endif
+  elseif (Open line editor?) then (yes)
+    :Run the line-editor flow;
   elseif (Toggle markers?) then (yes)
     :Show or hide missing-fragment markers;
     :Invalidate list widgets;

@@ -9,13 +9,13 @@ component "Terminal" as Terminal
 component "urwid MainLoop" as MainLoop
 component "MergeApp" as MergeApp
 component "Diff Engine\n(difflib.SequenceMatcher)" as DiffEngine
-component "Two-Panel List\n(DiffLineWidget)" as ListView
+component "Framed Two-Panel Diff UI\n(DiffListBox / DiffLineWidget /\nPanelBorderLineWidget)" as ListView
 component "Line Editor Dialog" as LineEditor
 component "Directory List UI\n(GitDirectoryCompareApp)" as DirectoryList
 component "Directory Tree UI\n(DirectoryTreeCompareApp)" as DirectoryTree
 component "Git Ref/Branch Reader" as GitReader
 component "Save and Backup Service" as SaveService
-component "YAML Color Config" as Config
+component "YAML Color and\nDirectory Config" as Config
 component "Operation Log\n(winmerge-py.log)" as OperationLog
 
 database "Left Buffer" as LeftBuffer
@@ -33,6 +33,8 @@ MergeApp --> ListView
 MergeApp --> LineEditor
 MergeApp --> SaveService
 MergeApp --> Config
+MergeApp --> LeftBuffer : sync / insert / delete / undo
+MergeApp --> RightBuffer : sync / insert / delete / undo
 MainLoop --> DirectoryList
 MainLoop --> DirectoryTree
 DirectoryList --> DirectoryRows

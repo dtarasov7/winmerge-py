@@ -25,7 +25,7 @@ except ImportError as exc:  # pragma: no cover - depends on host environment
     ) from exc
 
 
-__VERSION__ = "1.7.5"
+__VERSION__ = "1.8.0"
 __AUTHOR__ = "Tarasov Dmitry"
 
 
@@ -39,6 +39,8 @@ SYNC_LEFT_KEYS = frozenset(("<", ",", "б", "Б"))
 UNDO_KEYS = frozenset(("z", "Z", "я", "Я"))
 QUIT_KEYS = frozenset(("f10",))
 EDIT_KEYS = frozenset(("e", "E", "у", "У"))
+DELETE_LINE_KEYS = frozenset(("delete", "delete char"))
+INSERT_EMPTY_LINE_KEYS = frozenset(("insert", "insert char"))
 TOGGLE_MISSING_KEYS = frozenset(("v", "V", "м", "М"))
 TOGGLE_VIEW_KEYS = frozenset(("w", "W", "ц", "Ц"))
 TOGGLE_TREE_FILTER_KEYS = frozenset(("f", "F", "а", "А"))
@@ -47,6 +49,7 @@ CONFIRM_NO_KEYS = frozenset(("esc", "n", "N", "т", "Т"))
 QUIT_CANCEL_KEYS = frozenset(("esc", "n", "N", "т", "Т", "1"))
 QUIT_SAVE_LEFT_KEYS = frozenset(("l", "L", "д", "Д", "2"))
 QUIT_SAVE_RIGHT_KEYS = frozenset(("r", "R", "к", "К", "3"))
+QUIT_SAVE_ALL_KEYS = frozenset(("f5", "s", "S", "ы", "Ы", "a", "A", "ф", "Ф"))
 QUIT_WITHOUT_SAVE_KEYS = frozenset(("f10", "4"))
 EDIT_LEFT_KEYS = frozenset(("left", "cursor left", "ctrl b"))
 EDIT_RIGHT_KEYS = frozenset(("right", "cursor right", "ctrl f"))
@@ -82,8 +85,9 @@ DEFAULT_PALETTE = [
     ("git_base_unknown", "light gray", "default"),
     ("focus", "black", "light gray"),
     ("active_focus", "white", "dark blue", "bold"),
-    ("separator", "dark gray", "black"),
-    ("separator_focus", "white", "dark blue"),
+    ("file_border", "black", "black"),
+    ("file_border_active", "white", "black", "bold"),
+    ("file_border_title", "white", "black", "bold"),
     ("tree_border", "dark gray", "black"),
     ("tree_border_active", "white", "black", "bold"),
     ("tree_border_title", "white", "black", "bold"),
@@ -102,12 +106,16 @@ COLOR_TARGETS = {
     "git_base_new": ("git_base_new",),
     "git_base_existing": ("git_base_existing",),
     "git_base_unknown": ("git_base_unknown",),
+    "file_border": ("file_border",),
+    "file_border_active": ("file_border_active",),
+    "file_border_title": ("file_border_title",),
     "tree_border": ("tree_border",),
     "tree_border_active": ("tree_border_active",),
     "tree_border_title": ("tree_border_title",),
 }
 
 TREE_FILLER_ROWS = 2000
+FILE_FILLER_ROWS = 2000
 
 DEFAULT_DIRECTORY_EXCLUDES = (".git", "__pycache__")
 OPERATION_LOG_FILE = "winmerge-py.log"
@@ -2087,9 +2095,9 @@ class DiffLineWidget(urwid.WidgetWrap):
         return self._w.render(size, focus)
 
     def _build(self, focus: bool) -> urwid.Columns:
-        """Build left and right cells plus separator.
+        """Build framed left and right cells.
 
-        RU: Создает левую и правую ячейки и разделитель.
+        RU: Создает левую и правую ячейки с боковыми рамками.
 
         Args:
             focus: Whether this row currently has focus.
@@ -2098,20 +2106,36 @@ class DiffLineWidget(urwid.WidgetWrap):
             Columns widget for the row.
         """
 
-        left_attr = self._panel_attr(LEFT, focus)
-        right_attr = self._panel_attr(RIGHT, focus)
-        separator_attr = "separator_focus" if focus else "separator"
         return urwid.Columns(
             [
+                self._panel_widget(LEFT, focus),
+                self._panel_widget(RIGHT, focus),
+            ],
+            dividechars=0,
+        )
+
+    def _panel_widget(self, side: str, focus: bool) -> urwid.Columns:
+        """Build one diff cell with its panel side borders.
+
+        RU: Создает одну diff-ячейку с боковыми границами панели.
+
+        Args:
+            side: LEFT or RIGHT.
+            focus: Whether this row currently has focus.
+
+        Returns:
+            Framed panel row.
+        """
+
+        border_attr = self.app._border_attr(side)
+        return urwid.Columns(
+            [
+                (1, urwid.AttrMap(urwid.Text("│"), border_attr)),
                 urwid.AttrMap(
-                    urwid.Text(self._cell_markup(LEFT), wrap="clip"),
-                    left_attr,
+                    urwid.Text(self._cell_markup(side), wrap="clip"),
+                    self._panel_attr(side, focus),
                 ),
-                (1, urwid.AttrMap(urwid.Text("│"), separator_attr)),
-                urwid.AttrMap(
-                    urwid.Text(self._cell_markup(RIGHT), wrap="clip"),
-                    right_attr,
-                ),
+                (1, urwid.AttrMap(urwid.Text("│"), border_attr)),
             ],
             dividechars=0,
         )
@@ -2190,6 +2214,140 @@ class DiffLineWidget(urwid.WidgetWrap):
             markup.append(visible_line(line))
 
         return markup
+
+
+class DiffBlankLineWidget(urwid.WidgetWrap):
+    """Render one non-selectable blank row inside both file-panel frames.
+
+    RU: Отрисовывает пустую неселективную строку внутри рамок файловых панелей.
+    """
+
+    def __init__(self, app: "MergeApp") -> None:
+        """Create a blank row bound to the merge application.
+
+        RU: Создает пустую строку, связанную с приложением сравнения.
+
+        Args:
+            app: Owning MergeApp instance.
+        """
+
+        self.app = app
+        super().__init__(self._build())
+
+    def render(
+        self, size: tuple[int, ...], focus: bool = False
+    ) -> urwid.CompositeCanvas:
+        """Render the row with the current active-panel border styles.
+
+        RU: Отрисовывает строку с текущими стилями рамок панелей.
+
+        Args:
+            size: Available terminal cell size.
+            focus: Whether this widget currently has focus.
+
+        Returns:
+            Rendered urwid canvas.
+        """
+
+        self._w = self._build()
+        return self._w.render(size, focus)
+
+    def _build(self) -> urwid.Columns:
+        """Build two empty panel cells with side borders.
+
+        RU: Создает две пустые ячейки панелей с боковыми границами.
+
+        Returns:
+            Two-panel blank row.
+        """
+
+        return urwid.Columns(
+            [
+                self._panel_widget(LEFT),
+                self._panel_widget(RIGHT),
+            ],
+            dividechars=0,
+        )
+
+    def _panel_widget(self, side: str) -> urwid.Columns:
+        """Build one empty panel cell.
+
+        RU: Создает одну пустую ячейку панели.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            Framed empty cell.
+        """
+
+        border_attr = self.app._border_attr(side)
+        return urwid.Columns(
+            [
+                (1, urwid.AttrMap(urwid.Text("│"), border_attr)),
+                urwid.Text(" ", wrap="clip"),
+                (1, urwid.AttrMap(urwid.Text("│"), border_attr)),
+            ],
+            dividechars=0,
+        )
+
+
+class DiffListBox(urwid.ListBox):
+    """Keep navigation inside real diff rows while filler rows draw borders.
+
+    RU: Ограничивает навигацию diff-строками, пока заполнители рисуют рамки.
+    """
+
+    def __init__(
+        self,
+        app: "MergeApp",
+        body: urwid.SimpleFocusListWalker,
+    ) -> None:
+        """Create a diff listbox bound to one merge application.
+
+        RU: Создает diff-listbox, связанный с приложением сравнения.
+
+        Args:
+            app: Owning MergeApp instance.
+            body: Diff row walker including visual filler rows.
+        """
+
+        self.app = app
+        super().__init__(body)
+
+    def keypress(self, size: tuple[int, int], key: str) -> Optional[str]:
+        """Handle navigation without entering visual filler rows.
+
+        RU: Обрабатывает навигацию без перехода на строки-заполнители.
+
+        Args:
+            size: Available listbox size `(maxcol, maxrow)`.
+            key: Pressed key name.
+
+        Returns:
+            None if handled here, otherwise the unhandled key.
+        """
+
+        key_name = key.lower()
+        if key_name in ("up", "cursor up"):
+            self.app._set_focus(self.app._focus_position() - 1)
+            return None
+        if key_name in ("down", "cursor down"):
+            self.app._set_focus(self.app._focus_position() + 1)
+            return None
+        if key_name in ("page up", "cursor page up"):
+            self.app._set_focus(self.app._focus_position() - max(size[1] - 1, 1))
+            return None
+        if key_name in ("page down", "cursor page down"):
+            self.app._set_focus(self.app._focus_position() + max(size[1] - 1, 1))
+            return None
+        if key_name == "home":
+            self.app._set_focus(0)
+            return None
+        if key_name == "end":
+            self.app._set_focus(len(self.app.rows) - 1)
+            return None
+        return super().keypress(size, key)
 
 
 class LineEditDialog(urwid.WidgetWrap):
@@ -2494,7 +2652,7 @@ class MergeApp:
         self.show_missing_markers = True
         self.undo_stack: list[UndoState] = []
         self.walker = urwid.SimpleFocusListWalker([])
-        self.listbox = urwid.ListBox(self.walker)
+        self.listbox = DiffListBox(self, self.walker)
         self.frame = urwid.Frame(
             header=self._make_header(),
             body=self.listbox,
@@ -2588,6 +2746,10 @@ class MergeApp:
             self._quit()
         elif key in UNDO_KEYS:
             self._undo()
+        elif key.lower() in DELETE_LINE_KEYS:
+            self._delete_active_line()
+        elif key.lower() in INSERT_EMPTY_LINE_KEYS:
+            self._insert_empty_line()
         elif key in TOGGLE_MISSING_KEYS:
             self._toggle_missing_markers()
         elif key.lower() == "f4" or key in EDIT_KEYS:
@@ -2646,6 +2808,17 @@ class MergeApp:
             rows.append(urwid.Text("2 / L / Д - сохранить левую панель и выйти"))
         if self.right.dirty and not self.right.read_only:
             rows.append(urwid.Text("3 / R / К - сохранить правую панель и выйти"))
+        if (
+            self.left.dirty
+            and not self.left.read_only
+            and self.right.dirty
+            and not self.right.read_only
+        ):
+            rows.append(
+                urwid.Text(
+                    "A / Ф / F5 / S / Ы - сохранить обе панели и выйти"
+                )
+            )
         rows.append(urwid.Text("4 / F10 - выйти без сохранения"))
 
         dialog = urwid.LineBox(
@@ -2691,6 +2864,9 @@ class MergeApp:
         if key in QUIT_SAVE_RIGHT_KEYS:
             self._quit_saving_side(RIGHT)
             return
+        if key in QUIT_SAVE_ALL_KEYS:
+            self._quit_saving_all()
+            return
         if key in QUIT_WITHOUT_SAVE_KEYS:
             self.pending_quit = False
             raise urwid.ExitMainLoop()
@@ -2730,6 +2906,31 @@ class MergeApp:
 
         buffer.dirty = False
         self.undo_stack.clear()
+        self.pending_quit = False
+        raise urwid.ExitMainLoop()
+
+    def _quit_saving_all(self) -> None:
+        """Save all changed panels and then exit.
+
+        RU: Сохраняет все измененные панели и затем выходит.
+
+        Raises:
+            urwid.ExitMainLoop: If every changed panel is saved successfully.
+        """
+
+        self._save()
+        unsaved = [
+            side
+            for side, buffer in ((LEFT, self.left), (RIGHT, self.right))
+            if buffer.dirty
+        ]
+        if unsaved:
+            if any(self._buffer_for_side(side).read_only for side in unsaved):
+                self.status = "Не все измененные панели доступны для записи"
+            self._close_quit_dialog()
+            self._refresh_chrome()
+            return
+
         self.pending_quit = False
         raise urwid.ExitMainLoop()
 
@@ -3152,9 +3353,99 @@ class MergeApp:
                 f"{self._side_name(target_side)}. F5/s сохранит все измененные панели."
             )
             self._rebuild_rows(focus)
+            next_difference = self._find_difference(focus, 1)
+            if next_difference is not None:
+                self._set_focus(next_difference)
         else:
             self.status = action
             self._refresh_chrome()
+
+    def _delete_active_line(self) -> None:
+        """Delete the focused line from the active panel.
+
+        RU: Удаляет текущую строку из активной панели.
+        """
+
+        side = self.active_side
+        buffer = self._buffer_for_side(side)
+        if buffer.read_only:
+            self.status = f"{self._side_name(side).capitalize()} только для чтения"
+            self._refresh_chrome()
+            return
+
+        row = self._current_row()
+        line_index = None
+        if row is not None:
+            line_index = row.left_index if side == LEFT else row.right_index
+        if line_index is None:
+            self.status = f"В {self._side_name(side)} нет строки для удаления"
+            self._refresh_chrome()
+            return
+
+        focus = self._focus_position()
+        self._push_undo(focus)
+        del buffer.lines[line_index]
+        buffer.dirty = True
+        self.status = (
+            f"Удалена строка {line_index + 1} в {self._side_name(side)}. "
+            "F5/s сохранит все измененные панели."
+        )
+        self._rebuild_rows(focus)
+
+    def _insert_empty_line(self) -> None:
+        """Insert an empty line before the active panel's focused position.
+
+        RU: Вставляет пустую строку перед текущей позицией активной панели.
+        """
+
+        side = self.active_side
+        buffer = self._buffer_for_side(side)
+        if buffer.read_only:
+            self.status = f"{self._side_name(side).capitalize()} только для чтения"
+            self._refresh_chrome()
+            return
+
+        focus = self._focus_position()
+        row = self._current_row()
+        line_index = None
+        if row is not None:
+            line_index = row.left_index if side == LEFT else row.right_index
+        insert_at = (
+            line_index
+            if line_index is not None
+            else self._insert_position(side, focus)
+        )
+
+        self._push_undo(focus)
+        ending = self._line_ending_for_insert(buffer, insert_at)
+        buffer.lines.insert(insert_at, ending)
+        buffer.dirty = True
+        self.status = (
+            f"Вставлена пустая строка {insert_at + 1} в "
+            f"{self._side_name(side)}. F5/s сохранит все измененные панели."
+        )
+        self._rebuild_rows(focus)
+
+    @staticmethod
+    def _line_ending_for_insert(buffer: BufferState, position: int) -> str:
+        """Choose a nearby line ending for a newly inserted empty line.
+
+        RU: Выбирает ближайшее окончание для новой пустой строки.
+
+        Args:
+            buffer: Active panel buffer.
+            position: Insertion index inside the buffer.
+
+        Returns:
+            Existing nearby line ending, or LF when none is available.
+        """
+
+        for index in (position, position - 1):
+            if 0 <= index < len(buffer.lines):
+                ending = split_raw_line(buffer.lines[index])[1]
+                if ending:
+                    return ending
+        return "\n"
 
     def _insert_position(self, side: str, row_position: int) -> int:
         """Find where to insert a missing row in the target buffer.
@@ -3189,17 +3480,36 @@ class MergeApp:
             self._refresh_chrome()
             return
 
-        current = self._focus_position()
-        stop = len(self.rows) if direction > 0 else -1
-        indexes = range(current + direction, stop, direction)
-        for index in indexes:
-            if self.rows[index].is_difference:
-                self._set_focus(index)
-                self.status = f"Различие {index + 1}/{len(self.rows)}"
-                self._refresh_chrome()
-                return
+        index = self._find_difference(self._focus_position() + direction, direction)
+        if index is not None:
+            self._set_focus(index)
+            self.status = f"Различие {index + 1}/{len(self.rows)}"
+            self._refresh_chrome()
+            return
         self.status = "Больше различий нет"
         self._refresh_chrome()
+
+    def _find_difference(self, start: int, direction: int) -> Optional[int]:
+        """Find a changed row from an explicit position.
+
+        RU: Находит измененную строку, начиная с явной позиции.
+
+        Args:
+            start: First diff-row index to inspect.
+            direction: 1 to search forward, -1 to search backward.
+
+        Returns:
+            Matching row index, or None when no difference remains.
+        """
+
+        if direction > 0:
+            indexes = range(max(start, 0), len(self.rows))
+        else:
+            indexes = range(min(start, len(self.rows) - 1), -1, -1)
+        return next(
+            (index for index in indexes if self.rows[index].is_difference),
+            None,
+        )
 
     def _push_undo(self, focus_position: int) -> None:
         """Store the current in-memory state before a mutating operation.
@@ -3263,8 +3573,9 @@ class MergeApp:
 
         self.rows = make_rows(self.left.lines, self.right.lines)
         widgets = [DiffLineWidget(self, row) for row in self.rows]
-        if not widgets:
-            widgets = [urwid.Text("Файлы пусты или полностью без строк", wrap="clip")]
+        widgets.extend(
+            DiffBlankLineWidget(self) for _index in range(FILE_FILLER_ROWS)
+        )
 
         self.walker[:] = widgets
         self._set_focus(min(max(focus_position, 0), len(widgets) - 1))
@@ -3281,7 +3592,14 @@ class MergeApp:
 
         if not self.walker:
             return
-        self.walker.set_focus(min(max(position, 0), len(self.walker) - 1))
+        last_row = max(len(self.rows) - 1, 0)
+        target_position = min(max(position, 0), last_row)
+        current_position = self._focus_position()
+        if target_position == current_position:
+            return
+
+        coming_from = "above" if target_position > current_position else "below"
+        self.listbox.set_focus(target_position, coming_from=coming_from)
 
     def _focus_position(self) -> int:
         """Return the current ListBox focus index.
@@ -3313,32 +3631,30 @@ class MergeApp:
         return self.rows[position]
 
     def _make_header(self) -> urwid.Pile:
-        """Build the two-panel header.
+        """Build the title-bearing top borders of both panels.
 
-        RU: Создает заголовок двух панелей.
+        RU: Создает верхние рамки обеих панелей с именами файлов.
 
         Returns:
             Header widget.
         """
 
-        left_title = self._panel_title(LEFT, self.left)
-        right_title = self._panel_title(RIGHT, self.right)
         return urwid.Pile(
             [
                 urwid.Columns(
                     [
-                        urwid.AttrMap(urwid.Text(left_title, wrap="clip"), self._header_attr(LEFT)),
-                        (1, urwid.AttrMap(urwid.Text("│"), "header")),
-                        urwid.AttrMap(urwid.Text(right_title, wrap="clip"), self._header_attr(RIGHT)),
-                    ]
+                        PanelBorderLineWidget(self, LEFT, True),
+                        PanelBorderLineWidget(self, RIGHT, True),
+                    ],
+                    dividechars=0,
                 )
             ]
         )
 
     def _make_footer(self) -> urwid.Pile:
-        """Build the status and hotkey footer.
+        """Build bottom panel borders, status, and hotkey footer.
 
-        RU: Создает нижнюю строку статуса и подсказок.
+        RU: Создает нижние рамки панелей, строку статуса и подсказки.
 
         Returns:
             Footer widget.
@@ -3346,10 +3662,18 @@ class MergeApp:
 
         keys = (
             "TAB панель | ↑↓ PgUp/PgDn строка | n/p различия | </> синхр. | "
-            "e/F4 редакт. | v маркеры | z undo | F2 сохранить | F5/s/ы все | F10 выход"
+            "Ins пустая | Del удалить | e/F4 редакт. | v маркеры | z undo | "
+            "F2 сохранить | F5/s/ы все | F10 выход"
         )
         return urwid.Pile(
             [
+                urwid.Columns(
+                    [
+                        PanelBorderLineWidget(self, LEFT, False),
+                        PanelBorderLineWidget(self, RIGHT, False),
+                    ],
+                    dividechars=0,
+                ),
                 urwid.AttrMap(urwid.Text(self.status, wrap="clip"), "status"),
                 urwid.AttrMap(urwid.Text(keys, wrap="clip"), "footer"),
             ]
@@ -3422,37 +3746,79 @@ class MergeApp:
             state.scroll = state.cursor - width + 1
         state.scroll = max(state.scroll, 0)
 
-    def _panel_title(self, side: str, buffer: BufferState) -> str:
-        """Build a panel title with active and dirty markers.
+    def _panel_title(self, buffer: BufferState) -> str:
+        """Build a file-panel title with persistence-state markers.
 
-        RU: Формирует заголовок панели с признаками активности и изменений.
+        RU: Формирует заголовок файловой панели с признаками состояния.
 
         Args:
-            side: Panel side.
             buffer: Buffer displayed in the panel.
 
         Returns:
             Header text for the panel.
         """
 
-        active = "*" if self.active_side == side else " "
         dirty = " [изменен]" if buffer.dirty else ""
         read_only = " [только чтение]" if buffer.read_only else ""
-        return f"{active} {self._buffer_label(buffer)}{dirty}{read_only}"
+        return f"{self._buffer_short_label(buffer)}{dirty}{read_only}"
 
-    def _header_attr(self, side: str) -> str:
-        """Choose header style for a panel side.
+    def _border_attr(self, side: str) -> str:
+        """Choose visible or hidden file-panel border style.
 
-        RU: Выбирает стиль заголовка для стороны панели.
+        RU: Выбирает видимый или скрытый стиль рамки файловой панели.
 
         Args:
             side: Panel side.
 
         Returns:
-            Palette attribute name.
+            Active or inactive file border palette attribute.
         """
 
-        return "header_active" if self.active_side == side else "header"
+        return "file_border_active" if self.active_side == side else "file_border"
+
+    @staticmethod
+    def _border_title_attr(side: str) -> str:
+        """Return the file-panel border-title style.
+
+        RU: Возвращает стиль имени файла внутри верхней рамки панели.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            File border title palette attribute.
+        """
+
+        return "file_border_title"
+
+    @staticmethod
+    def _bottom_border_label(side: str) -> tuple[str, str]:
+        """Return an empty file-panel bottom-border label.
+
+        RU: Возвращает пустую подпись нижней рамки файловой панели.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            Empty label and its unused palette attribute.
+        """
+
+        return "", "file_border_title"
+
+    def _panel_label(self, side: str) -> str:
+        """Return the file label displayed in a panel's top border.
+
+        RU: Возвращает имя файла для верхней рамки панели.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            File label including dirty and read-only markers.
+        """
+
+        return self._panel_title(self._buffer_for_side(side))
 
     def _dirty_side_names(self) -> list[str]:
         """Return human-readable names of dirty panels.
@@ -4256,13 +4622,18 @@ class PanelBorderLineWidget(urwid.Widget):
     RU: Отрисовывает одну строку рамки панели с динамической шириной.
     """
 
-    def __init__(self, app: "DirectoryTreeCompareApp", side: str, top: bool) -> None:
+    def __init__(
+        self,
+        app: "MergeApp | DirectoryTreeCompareApp",
+        side: str,
+        top: bool,
+    ) -> None:
         """Create a top or bottom border line.
 
         RU: Создает верхнюю или нижнюю строку рамки.
 
         Args:
-            app: Owning DirectoryTreeCompareApp instance.
+            app: Owning file or directory comparison application.
             side: LEFT or RIGHT.
             top: True for a title-bearing top border.
         """
@@ -4333,7 +4704,7 @@ class PanelBorderLineWidget(urwid.Widget):
         border_attr = self.app._border_attr(self.side)
         return [
             (border_attr, "┌" + ("─" * left_width)),
-            ("tree_border_title", label),
+            (self.app._border_title_attr(self.side), label),
             (border_attr, ("─" * right_width) + "┐"),
         ]
 
@@ -4354,12 +4725,7 @@ class PanelBorderLineWidget(urwid.Widget):
         if width == 1:
             return [(self.app._border_attr(self.side), "└")]
 
-        if self.side == LEFT:
-            label = self.app.panel_status
-            label_attr = "status"
-        else:
-            label = self.app._right_border_label()
-            label_attr = "tree_border_title"
+        label, label_attr = self.app._bottom_border_label(self.side)
         return self._labeled_border_markup(width, "└", "┘", label, label_attr)
 
     def _labeled_border_markup(
@@ -4865,6 +5231,37 @@ class DirectoryTreeCompareApp:
         """
 
         return "tree_border_active" if self.active_side == side else "tree_border"
+
+    @staticmethod
+    def _border_title_attr(side: str) -> str:
+        """Return the tree panel-title style.
+
+        RU: Возвращает стиль имени панели в верхней рамке дерева.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            Tree border title palette attribute.
+        """
+
+        return "tree_border_title"
+
+    def _bottom_border_label(self, side: str) -> tuple[str, str]:
+        """Return tree metadata displayed inside one bottom border.
+
+        RU: Возвращает метаданные дерева внутри нижней рамки панели.
+
+        Args:
+            side: LEFT or RIGHT.
+
+        Returns:
+            Label text and its palette attribute.
+        """
+
+        if side == LEFT:
+            return self.panel_status, "status"
+        return self._right_border_label(), "tree_border_title"
 
     @staticmethod
     def _base_marker(node: DirectoryTreeNode) -> str:

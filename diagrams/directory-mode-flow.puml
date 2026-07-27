@@ -24,7 +24,9 @@ repeat
     :Keep focused path where possible;
   elseif (Navigation key?) then (yes)
     :Move focus within valid rows;
-  elseif (Enter or F4?) then (yes)
+  elseif (Tab in tree?) then (yes)
+    :Switch active panel;
+  elseif (Enter, Space, or F4?) then (yes)
     if (Directory row?) then (yes)
       :Expand or collapse directory;
     else (file row)

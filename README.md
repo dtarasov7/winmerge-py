@@ -1,6 +1,6 @@
 # winmerge-py
 
-[![Version](https://img.shields.io/badge/version-1.7.5-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](CHANGELOG.md)
 
 `winmerge-py` is a Linux terminal file comparison and merge tool inspired by WinMerge. It uses `urwid` to provide a two-panel TUI where changed lines and changed fragments inside lines are highlighted, and individual lines can be synchronized in either direction.
 
@@ -16,11 +16,12 @@ The tool is designed for practical line-by-line work in configuration files, doc
 - Intraline highlighting for changed fragments.
 - Optional display of virtual missing-fragment markers.
 - Line synchronization from left to right or right to left.
+- Delete a line or insert an empty line in the active panel.
 - Safe Git ref mode for comparing a working-tree file with another branch, tag, or commit.
 - Directory-style Git comparison for a working tree against a ref or two refs against each other.
 - Manual single-line editing with live comparison against the other panel.
 - Synchronous horizontal scrolling inside the line editor.
-- Undo for the last in-memory merge/edit operation.
+- Undo for the last in-memory synchronization, manual edit, line insertion, or line deletion.
 - Save the active panel or all changed panels.
 - Backup creation before writing files.
 - YAML-based color customization.
@@ -49,10 +50,16 @@ With explicit encoding:
 ./winmerge_py.py --encoding utf-8 LEFT_FILE RIGHT_FILE
 ```
 
-With a color configuration:
+With a configuration file:
 
 ```bash
 ./winmerge_py.py --config config.example.yaml LEFT_FILE RIGHT_FILE
+```
+
+Show the application version:
+
+```bash
+./winmerge_py.py --version
 ```
 
 Compare two directories recursively:
@@ -78,7 +85,9 @@ Directory list and tree views share these hotkeys:
 | Key | Action |
 | --- | --- |
 | Arrow keys / `PgUp` / `PgDn` | Navigate rows |
-| `Enter` / `F4` | Open the selected file pair |
+| `Home` / `End` | Move to the first or last row |
+| `Tab` | In tree view only, switch the active panel |
+| `Enter` / `Space` / `F4` | Toggle a tree directory or open the selected file pair |
 | `>` / `.` / `ю` / `Ю` | Copy selected file from left to right, when enabled |
 | `<` / `,` / `б` / `Б` | Copy selected file from right to left, or restore `> B` Git-ref rows |
 | `W`, `w`, `ц`, `Ц` | Switch between list and tree views |
@@ -138,7 +147,7 @@ The main screen contains two synchronized panels:
 - changed fragments inside a changed line are highlighted separately;
 - missing line positions are shown with an empty side and a `-` line number marker.
 
-The active panel is marked in the header. Press `Tab` to switch the active panel.
+Both panels are enclosed in frames, with each file name centered in its top border. The active panel frame is visible, while the inactive frame is drawn in the background color. There is no separate vertical divider between the panels. Press `Tab` to switch the active panel.
 
 ## Hotkeys
 
@@ -146,11 +155,14 @@ The active panel is marked in the header. Press `Tab` to switch the active panel
 | --- | --- |
 | `Tab` | Switch active panel |
 | Arrow keys / `PgUp` / `PgDn` | Navigate lines |
+| `Home` / `End` | Move to the first or last line |
 | `n`, `N`, `т`, `Т` | Next difference |
 | `p`, `P`, `з`, `З` | Previous difference |
 | `>` / `.` / `ю` / `Ю` | Copy/synchronize current line from left to right |
 | `<` / `,` / `б` / `Б` | Copy/synchronize current line from right to left |
 | `Enter` / `Space` | Synchronize from active panel to the other panel |
+| `Insert` | Insert an empty line before the active panel's current position |
+| `Delete` | Delete the active panel's current line |
 | `e`, `E`, `у`, `У`, `F4` | Open line editor for the active panel |
 | `v`, `V`, `м`, `М` | Toggle virtual missing-fragment markers |
 | `z`, `Z`, `я`, `Я` | Undo the last in-memory merge/edit operation |
@@ -165,6 +177,7 @@ The synchronization commands operate on the current diff row.
 - If both panels have a line at the current row, synchronization replaces the target line.
 - If only the source panel has a line, synchronization inserts it into the target panel.
 - If only the target panel has a line and the source side is empty, synchronization deletes the target line.
+- After a successful synchronization, the cursor automatically moves to the next difference, as if `n` had been pressed.
 
 These changes happen in memory first. Use `F2`, `F5`, `s`, or `ы` to write changes to disk.
 
@@ -209,6 +222,7 @@ Editor hotkeys:
 | --- | --- |
 | `Left` / `Right` | Move cursor |
 | `Home` / `End` | Jump to start/end |
+| `Tab` | Insert a tab character |
 | `Backspace` / `Delete` | Delete characters |
 | `F7` | Switch editor to the other panel on the same diff row |
 | `Enter` | Apply the edited line |
@@ -244,13 +258,13 @@ Save options:
 
 - `F2` saves only the active panel after a confirmation dialog.
 - `F5`, `s`, `S`, `ы`, or `Ы` saves all changed panels.
-- On quit, if there are unsaved changes, a dialog offers to cancel, save the left panel and quit, save the right panel and quit, or quit without saving.
+- On quit, if there are unsaved changes, a dialog offers to cancel, save the left panel and quit, save the right panel and quit, save both panels and quit, or quit without saving.
 - The active-panel save confirmation accepts `Enter`, `Y`, `y`, `Н`, `н`, `Д`, or `д` to save and `Esc`, `N`, `n`, `Т`, or `т` to cancel.
-- The quit confirmation accepts `Esc`, `N`, `n`, `Т`, `т`, or `1` to cancel; `L`, `l`, `Д`, `д`, or `2` to save the left panel and quit; `R`, `r`, `К`, `к`, or `3` to save the right panel and quit; and `F10` or `4` to quit without saving.
+- The quit confirmation accepts `Esc`, `N`, `n`, `Т`, `т`, or `1` to cancel; `L`, `l`, `Д`, `д`, or `2` to save the left panel and quit; `R`, `r`, `К`, `к`, or `3` to save the right panel and quit; `A`, `a`, `Ф`, `ф`, `F5`, `S`, `s`, `Ы`, or `ы` to save both panels and quit; and `F10` or `4` to quit without saving.
 
 ## Undo
 
-`z` undoes the last in-memory synchronization or manual line edit.
+`z` undoes the last in-memory synchronization, manual line edit, empty-line insertion, or line deletion.
 
 Undo history is cleared after a successful save. This prevents the UI buffer from being rolled back after a file has already been written to disk.
 
@@ -295,6 +309,15 @@ Supported friendly color keys:
 | `editor_label` | Labels above source lines in the line editor |
 | `editor_source_line` | Source/reference lines in the line editor |
 | `missing_line` | Missing-line placeholders |
+| `git_modified` | Modified-path marker in Git directory view |
+| `git_left_only` | Marker for a path that exists only on the left |
+| `git_right_only` | Marker for a path that exists only on the right |
+| `git_base_new` | Marker for a path added after branch divergence |
+| `git_base_existing` | Marker for a path that existed at the merge base |
+| `git_base_unknown` | Marker for a path with unknown merge-base state |
+| `file_border` | Hidden inactive-panel frame in the main file comparison |
+| `file_border_active` | Visible active-panel frame in the main file comparison |
+| `file_border_title` | File names inside the main comparison's top borders |
 | `tree_border` | Inactive panel border in tree directory view |
 | `tree_border_active` | Active panel border in tree directory view |
 | `tree_border_title` | Panel names inside tree directory view borders |
@@ -315,11 +338,11 @@ Color names are standard `urwid` terminal colors, for example `black`, `dark red
 
 - [winmerge_py.py](winmerge_py.py) - main application.
 - [requirements.txt](requirements.txt) - Python dependencies.
-- [config.example.yaml](config.example.yaml) - sample color configuration.
+- [config.example.yaml](config.example.yaml) - sample color and directory-filter configuration.
 - [scripts/create_git_demo_repo.sh](scripts/create_git_demo_repo.sh) - demo Git repository generator.
 - [CHANGELOG.md](CHANGELOG.md) - release history.
 - [CHANGELOG-rus.md](CHANGELOG-rus.md) - release history in Russian.
-- [diagrams](diagrams) - PlantUML architecture diagrams.
+- [diagrams](diagrams) - PlantUML architecture and workflow diagrams.
 
 ## Author
 
